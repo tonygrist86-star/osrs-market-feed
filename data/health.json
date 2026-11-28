@@ -1,14 +1,14 @@
 {
-  "scanned_at": "2026-11-28T20:30:48.400871+00:00",
+  "scanned_at": "2026-11-28T20:35:52.759893+00:00",
   "validation": "provisional",
   "mapped_items_screened": 4682,
   "items_evaluated": 0,
   "qualified_opportunities": 0,
   "download_age_seconds": 0,
-  "five_min_timestamp": 1795897500,
-  "five_min_completed_age_seconds": 48,
+  "five_min_timestamp": 1795897800,
+  "five_min_completed_age_seconds": 52,
   "hour_timestamp": 1795888800,
-  "hour_completed_age_seconds": 5448,
+  "hour_completed_age_seconds": 5752,
   "rejections": {
     "stale_trades": 4530,
     "missing_latest": 152
