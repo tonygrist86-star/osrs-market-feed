@@ -1,12 +1,34 @@
 {
-  "scanned_at": "2026-11-28T20:50:48.340439+00:00",
+  "scanned_at": "2026-11-28T20:55:49.556920+00:00",
   "validation": "provisional",
-  "total_candidates": 0,
+  "total_candidates": 1,
   "budget_ceiling": 100000000,
   "allocation": {
     "consumables": 70,
     "weapons_armour": 20,
     "experimental": 10
   },
-  "opportunities": []
+  "opportunities": [
+    {
+      "id": 24607,
+      "item": "Blighted ancient ice sack",
+      "validation": "provisional",
+      "buy": 450,
+      "sell": 460,
+      "tax_per_item": 9,
+      "net_per_item": 1,
+      "roi_percent": 0.222,
+      "buy_limit": 15000,
+      "five_min_high_volume": 100,
+      "five_min_low_volume": 341,
+      "high_trade_age_seconds": 98,
+      "low_trade_age_seconds": 225,
+      "test_quantity": 10,
+      "test_cost": 4500,
+      "estimated_profit": 10,
+      "modeled_gp_per_hour": 10,
+      "risk": "moderate",
+      "score": 3.5
+    }
+  ]
 }
