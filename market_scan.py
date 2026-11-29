@@ -92,6 +92,15 @@ def scan():
         hour = load("1h.json")
     except (OSError, ValueError):
         hour = {}
+    hourly_source = "wiki_hourly"
+    if not fresh(interval_age(hour, 3600), HOUR_MAX_AGE):
+        try:
+            rolling = load("rolling_1h.json")
+        except (OSError, ValueError):
+            rolling = {}
+        if rolling.get("window_count") == 12 and fresh(interval_age(rolling, 3600), FIVE_MAX_AGE):
+            hour = rolling
+            hourly_source = "rolling_12x5m"
 
     mapping = load("mapping.json")
 
@@ -334,6 +343,7 @@ def scan():
             "latest_window_deviation_pct": round(deviation * 100, 2),
             "modeled_cycle_minutes": cycle_minutes,
             "hour_high_volume": hourly[0] if hourly else None,
+            "hourly_source": hourly_source if hourly else None,
             "hour_low_volume": hourly[1] if hourly else None,
             "test_quantity": qty,
             "test_cost": qty * buy,

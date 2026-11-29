@@ -19,6 +19,8 @@ def import_snapshot(path, output, now):
     snapshot["latest"]["transport"] = "cloudflare_snapshot"
     for route in ("latest", "5m", "1h", "mapping"):
         (output / f"{route}.json").write_text(json.dumps(snapshot[route], separators=(",", ":")), encoding="utf-8")
+    rolling = snapshot.get("rolling_1h") or {}
+    (output / "rolling_1h.json").write_text(json.dumps(rolling, separators=(",", ":")), encoding="utf-8")
     (output / "updated.txt").write_text(fetched.isoformat() + "\n", encoding="utf-8")
 
 

@@ -21,3 +21,21 @@ minutes. It imports a fresh Cloudflare bundle when available and can rebuild
 the backup from Wiki v2 if Cloudflare is unavailable. Item transaction ages
 come from `highTime` and `lowTime`, which can be older than the download.
 GE Tracker is a manual browser comparison while its public API is disabled.
+## Live rankings and read-only API
+
+The Cloudflare Worker screens the full item mapping every scheduled minute. Wiki
+prices, completed five-minute data and hourly data retain separate refresh cadences.
+If the official hour is stale, the scanner can use 12 consecutive, completed Wiki
+five-minute buckets. It sums observed quantities and weights prices separately for
+each side. Repeated snapshots do not add volume. During warm-up or recovery, the
+Worker requests at most two missing historical buckets per minute. Equipment still
+needs recent trades and adequate observed volume on both sides.
+
+Use HTTPS GET with `Authorization: Bearer <market-read-token>` for
+[prices](https://osrs-market-v2.tony-grist86.workers.dev/api/prices),
+[opportunities](https://osrs-market-v2.tony-grist86.workers.dev/api/opportunities),
+and [health](https://osrs-market-v2.tony-grist86.workers.dev/api/health).
+This token is separate from the manual refresh credential. The market endpoint
+returns public market inputs and market-only rankings. The private dashboard monitor
+applies observed fill speeds and realized margins, with a GitHub backup if the live
+ranking is unavailable. GE Tracker remains a manual cross-check.
