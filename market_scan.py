@@ -1,6 +1,7 @@
 import json
 import time
 import math
+import re
 from pathlib import Path
 from datetime import datetime, timezone
 from collections import Counter
@@ -12,6 +13,24 @@ LATEST_MAX_AGE = 420
 FIVE_MAX_AGE = 600
 HOUR_MAX_AGE = 4500
 DOWNLOAD_MAX_AGE = 600
+ALLOCATION = {"bulk": 4, "weapon": 2, "armour": 1, "flex": 1}
+EQUIPMENT_BUDGET = 35_000_000
+WEAPON = re.compile(r"\b(?:sword|greatsword|longsword|scimitar|rapier|axe|mace|maul|halberd|spear|lance|bow|crossbow|staff|staves|wand|scythe|whip|dagger|fang|claws|voidwaker|blowpipe|chainmace|sceptre|scepter|hasta)\b", re.I)
+ARMOUR = re.compile(r"\b(?:helm|helmet|mask|platebody|platelegs|plateskirt|chestplate|tassets|greaves|cuirass|armour|robe|robes|boots|gloves|gauntlets|shield|buckler|defender|chainbody|chaps|coif)\b", re.I)
+JEWELLERY = re.compile(r"\b(?:ring|amulet|necklace|bracelet|lightbearer|tormented)\b", re.I)
+NON_GEAR = re.compile(r"\b(?:kit|ornament|shard|shards|token|tokens|seed|fragment|pieces|scroll|mould)\b", re.I)
+
+
+def market_class(name):
+    if NON_GEAR.search(name):
+        return "bulk"
+    if WEAPON.search(name):
+        return "weapon"
+    if ARMOUR.search(name):
+        return "armour"
+    if JEWELLERY.search(name):
+        return "jewellery"
+    return "bulk"
 
 def load(name):
     return json.loads((DATA / name).read_text())
@@ -91,6 +110,7 @@ def scan():
     rejected = Counter()
     seen = set()
     evaluated = 0
+    equipment_classes = {}
 
     for item in mapping:
         item_id = str(item["id"])
@@ -98,6 +118,10 @@ def scan():
         if item_id in seen:
             continue
         seen.add(item_id)
+        category = market_class(item["name"])
+        equipment = category != "bulk"
+        if equipment:
+            equipment_classes[item_id] = category
 
         if mode == "rejected":
             rejected["feed_stale"] += 1
@@ -130,7 +154,7 @@ def scan():
         if not all(positive(x) for x in [fh, fl, hv, lv]):
             rejected["missing_two_sided_volume"] += 1
             continue
-        if min(hv, lv) < 10:
+        if min(hv, lv) < (2 if equipment else 10):
             rejected["thin_two_sided_volume"] += 1
             continue
 
@@ -204,16 +228,19 @@ def scan():
             rejected["unknown_buy_limit"] += 1
             continue
 
+        if equipment and (not hourly or min(hourly) < 12):
+            rejected["equipment_needs_two_sided_hour"] += 1
+            continue
         if item_mode == "provisional" and volume < 100:
             rejected["provisional_low_volume"] += 1
             continue
 
-        budget = 3000000
+        budget = EQUIPMENT_BUDGET if equipment else 3_000_000
 
         qty = min(
             limit,
             budget // buy,
-            int(volume * 0.10)
+            1 if equipment else int(volume * 0.10)
         )
 
         if qty < 1:
@@ -248,6 +275,7 @@ def scan():
         results.append({
             "id": int(item_id),
             "item": item["name"],
+            "market_class": category,
             "validation": item_mode,
             "buy": buy,
             "sell": sell,
@@ -265,6 +293,8 @@ def scan():
             "source": "OSRS Wiki Prices API",
             "confidence": "moderate" if item_mode == "normal" and risk != "elevated" else "low",
             "modeled_cycle_minutes": cycle_minutes,
+            "hour_high_volume": hourly[0] if hourly else None,
+            "hour_low_volume": hourly[1] if hourly else None,
             "test_quantity": qty,
             "test_cost": qty * buy,
             "estimated_profit": profit,
@@ -301,10 +331,11 @@ def scan():
         "validation": mode,
         "total_candidates": len(results),
         "budget_ceiling": 100000000,
-        "allocation": {
-            "consumables": 70,
-            "weapons_armour": 20,
-            "experimental": 10
+        "allocation": ALLOCATION,
+        "equipment_classes": equipment_classes,
+        "rankings": {
+            "equipment": [row for row in results if row["market_class"] != "bulk"][:50],
+            "bulk_consumables": [row for row in results if row["market_class"] == "bulk"][:50],
         },
         "opportunities": results[:50]
     })
