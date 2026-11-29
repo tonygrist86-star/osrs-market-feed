@@ -1,24 +1,24 @@
 {
-  "scanned_at": "2026-11-29T06:35:48.109429+00:00",
+  "scanned_at": "2026-11-29T06:40:47.459755+00:00",
   "validation": "provisional",
   "mapped_items_screened": 4682,
-  "items_evaluated": 408,
+  "items_evaluated": 446,
   "qualified_opportunities": 70,
   "download_age_seconds": 0,
-  "five_min_timestamp": 1795933800,
-  "five_min_completed_age_seconds": 48,
+  "five_min_timestamp": 1795934100,
+  "five_min_completed_age_seconds": 47,
   "hour_timestamp": 1795924800,
-  "hour_completed_age_seconds": 5748,
+  "hour_completed_age_seconds": 6047,
   "rejections": {
-    "stale_trades": 3842,
-    "missing_two_sided_volume": 250,
-    "unstable_buy_price": 4,
-    "provisional_low_volume": 185,
+    "stale_trades": 3806,
+    "provisional_low_volume": 210,
     "missing_latest": 152,
-    "no_net_profit": 139,
-    "inconsistent_spread": 23,
-    "unstable_sell_price": 3,
-    "unknown_buy_limit": 7,
-    "no_spread": 7
+    "missing_two_sided_volume": 249,
+    "inconsistent_spread": 20,
+    "no_net_profit": 153,
+    "unknown_buy_limit": 10,
+    "no_spread": 3,
+    "unstable_buy_price": 5,
+    "unstable_sell_price": 4
   }
 }
