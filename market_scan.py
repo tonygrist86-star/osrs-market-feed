@@ -8,7 +8,7 @@ from collections import Counter
 DATA = Path("data")
 NOW = int(time.time())
 
-LATEST_MAX_AGE = 600
+LATEST_MAX_AGE = 420
 FIVE_MAX_AGE = 600
 HOUR_MAX_AGE = 4500
 DOWNLOAD_MAX_AGE = 600
@@ -35,7 +35,19 @@ def positive(value):
     return isinstance(value, (int, float)) and value > 0
 
 def tax(price):
+    """Standard per-unit GE tax; exemptions are modeled conservatively."""
     return min(5000000, price * 2 // 100)
+
+def cycle_model(quantity, net, limit, high_volume, low_volume, hourly):
+    # Model each leg separately at 5% of observed market volume.
+    buy_per_minute = low_volume / 100
+    sell_per_minute = high_volume / 100
+    if hourly:
+        buy_per_minute = min(buy_per_minute, hourly[1] / 1200)
+        sell_per_minute = min(sell_per_minute, hourly[0] / 1200)
+    minutes = max(5, quantity / buy_per_minute) + max(5, quantity / sell_per_minute)
+    hourly_profit = min(quantity * 60 / minutes, limit / 4) * net
+    return round(minutes, 1), math.floor(hourly_profit)
 
 def scan():
     latest = load("latest.json")
@@ -118,6 +130,13 @@ def scan():
         if not all(positive(x) for x in [fh, fl, hv, lv]):
             rejected["missing_two_sided_volume"] += 1
             continue
+        if min(hv, lv) < 10:
+            rejected["thin_two_sided_volume"] += 1
+            continue
+
+        if high < fh * 0.98 and low < fl * 0.98:
+            rejected["falling_since_five_minute_window"] += 1
+            continue
 
         if high <= low or fh <= fl:
             rejected["inconsistent_spread"] += 1
@@ -133,6 +152,7 @@ def scan():
 
         evaluated += 1
         item_mode = mode
+        hourly = None
 
         buy = math.ceil(max(low, fl))
         sell = math.floor(min(high, fh))
@@ -144,6 +164,9 @@ def scan():
             hlv = h.get("lowPriceVolume") or 0
 
             if all(positive(x) for x in [hh, hl, hhv, hlv]):
+                if fh < hh * 0.97 and fl < hl * 0.97:
+                    rejected["falling_against_hour"] += 1
+                    continue
                 if hh <= hl:
                     rejected["hourly_inconsistent"] += 1
                     continue
@@ -158,6 +181,7 @@ def scan():
 
                 buy = max(buy, math.ceil(hl))
                 sell = min(sell, math.floor(hh))
+                hourly = (hhv, hlv)
             else:
                 item_mode = "provisional"
 
@@ -198,17 +222,7 @@ def scan():
 
         profit = qty * net
 
-        # Conservative throughput model, not measured fills.
-        hourly_capacity = int(volume * 12 * 0.05)
-
-        if item_mode == "normal":
-            hourly_capacity = min(
-                hourly_capacity,
-                int(min(hhv, hlv) * 0.05)
-            )
-
-        hourly_qty = min(qty, hourly_capacity)
-        gp_hour = hourly_qty * net
+        cycle_minutes, gp_hour = cycle_model(qty, net, limit, hv, lv, hourly)
 
         if gp_hour <= 0:
             rejected["low_throughput"] += 1
@@ -245,6 +259,12 @@ def scan():
             "five_min_low_volume": lv,
             "high_trade_age_seconds": NOW - high_time,
             "low_trade_age_seconds": NOW - low_time,
+            "high_observed_at_unix": high_time,
+            "low_observed_at_unix": low_time,
+            "volume_window_start_unix": five.get("timestamp"),
+            "source": "OSRS Wiki Prices API",
+            "confidence": "moderate" if item_mode == "normal" and risk != "elevated" else "low",
+            "modeled_cycle_minutes": cycle_minutes,
             "test_quantity": qty,
             "test_cost": qty * buy,
             "estimated_profit": profit,
