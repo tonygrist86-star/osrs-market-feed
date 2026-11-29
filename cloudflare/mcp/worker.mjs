@@ -120,6 +120,12 @@ async function matchesSecret(actual, expected) {
   return crypto.subtle.timingSafeEqual(hashes[0], hashes[1]);
 }
 
+async function consentProof(query, expires, secret) {
+  const key = await crypto.subtle.importKey("raw", encode.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encode.encode(`osrs-consent-v1\n${expires}\n${query}`));
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function publishDashboard(request, env) {
   if (request.method !== "PUT") return json({ error: "Method not allowed" }, 405);
   const header = request.headers.get("Authorization");
@@ -153,27 +159,30 @@ async function authorize(request, env) {
       auth.codeChallengeMethod !== "S256" || !auth.codeChallenge || !auth.state ||
       auth.scope.some(requested => requested !== scope)) return json({ error: "Invalid authorization request" }, 400);
   if (request.method === "GET") {
-    const consent = crypto.randomUUID();
+    const expires = Date.now() + 600_000;
+    const consent = `${expires}.${await consentProof(url.search, expires, env.MCP_OWNER_CODE)}`;
     return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>OSRS read-only access</title>
       <h1>Connect OSRS Market to ChatGPT</h1><p>Allow this connection to read market rankings and your private trading dashboard, including orders, inventory and realized profit.</p>
       <form method="post"><input type="hidden" name="consent" value="${consent}">
       <label>OSRS owner code <input name="owner_code" type="password" required autocomplete="off"></label>
       <button type="submit">Approve read-only access</button></form></html>`,
-    { headers: { ...htmlHeaders, "Set-Cookie": `__Host-osrs-consent=${consent}; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age=300` } });
+    { headers: htmlHeaders });
   }
   if (request.headers.get("Origin") !== origin) return json({ error: "Invalid consent origin" }, 403);
   const form = await request.formData().catch(() => null);
-  const consent = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-osrs-consent=([a-f0-9-]{36})(?:;|$)/)?.[1];
+  const proof = form?.get("consent");
+  const parts = typeof proof === "string" && /^(\d{13})\.([a-f0-9]{64})$/.exec(proof);
   const code = form?.get("owner_code");
-  if (!consent || form?.get("consent") !== consent || typeof code !== "string" || code.length > 128) {
-    return json({ error: "Invalid consent" }, 403);
+  if (!parts || Number(parts[1]) < Date.now() ||
+      !await matchesSecret(parts[2], await consentProof(url.search, parts[1], env.MCP_OWNER_CODE))) {
+    return json({ error: "Consent expired or invalid. Start a fresh connection from ChatGPT." }, 403);
   }
-  if (!await matchesSecret(code, env.MCP_OWNER_CODE)) return json({ error: "Invalid owner code" }, 403);
+  if (typeof code !== "string" || !await matchesSecret(code, env.MCP_OWNER_CODE)) return json({ error: "Invalid owner code" }, 403);
   const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
     request: auth, userId: owner, metadata: {}, scope: [scope], props: { owner },
   });
   return new Response(null, { status: 302, headers: { ...noCache, Location: redirectTo,
-    "Referrer-Policy": "no-referrer", "Set-Cookie": "__Host-osrs-consent=; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age=0" } });
+    "Referrer-Policy": "no-referrer" } });
 }
 
 export default new OAuthProvider({
