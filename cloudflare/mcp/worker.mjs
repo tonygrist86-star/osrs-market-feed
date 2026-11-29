@@ -111,7 +111,7 @@ async function mcp(request, env, ctx) {
 
 // The same-origin form POST needs its Origin header. Cross-origin redirects still omit the referrer.
 const htmlHeaders = { ...noCache, "Content-Type": "text/html; charset=utf-8", "Referrer-Policy": "same-origin",
-  "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'",
   "X-Content-Type-Options": "nosniff" };
 
 async function matchesSecret(actual, expected) {
