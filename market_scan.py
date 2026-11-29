@@ -68,6 +68,22 @@ def cycle_model(quantity, net, limit, high_volume, low_volume, hourly):
     hourly_profit = min(quantity * 60 / minutes, limit / 4) * net
     return round(minutes, 1), math.floor(hourly_profit)
 
+def price_confidence(equipment, older_age, volume, hourly, deviation, roi):
+    deductions = {}
+    if older_age >= (300 if equipment else 120):
+        deductions["older_transaction_side"] = 12
+    if not hourly:
+        deductions["hourly_confirmation_missing"] = 18
+    if volume < (4 if equipment else 100):
+        deductions["thin_window"] = 10
+    if deviation > 0.025:
+        deductions["latest_vs_window_deviation"] = 12
+    if roi > 5:
+        deductions["unusually_wide_margin"] = 10
+    score = max(0, 100 - sum(deductions.values()))
+    label = "verified" if score >= 90 else "caution" if score >= 70 else "blocked"
+    return score, label, deductions
+
 def scan():
     latest = load("latest.json")
     five = load("5m.json")
@@ -177,6 +193,7 @@ def scan():
         evaluated += 1
         item_mode = mode
         hourly = None
+        hh = hl = None
 
         buy = math.ceil(max(low, fl))
         sell = math.floor(min(high, fh))
@@ -208,6 +225,7 @@ def scan():
                 hourly = (hhv, hlv)
             else:
                 item_mode = "provisional"
+                hh = hl = None
 
         if buy <= 0 or sell <= buy:
             rejected["no_spread"] += 1
@@ -272,6 +290,17 @@ def scan():
         if item_mode == "provisional":
             risk_factor *= 0.5
 
+        deviation = max(abs(high - fh) / fh, abs(low - fl) / fl)
+        confidence_score, confidence, deductions = price_confidence(
+            equipment, NOW - min(high_time, low_time), volume, hourly, deviation, roi
+        )
+        if confidence == "blocked":
+            rejected["confidence_below_70"] += 1
+            continue
+        five_mid = (fh + fl) / 2
+        hour_mid = (hh + hl) / 2 if hourly else None
+        change = (five_mid / hour_mid - 1) * 100 if hour_mid else None
+
         results.append({
             "id": int(item_id),
             "item": item["name"],
@@ -290,8 +319,19 @@ def scan():
             "high_observed_at_unix": high_time,
             "low_observed_at_unix": low_time,
             "volume_window_start_unix": five.get("timestamp"),
-            "source": "OSRS Wiki Prices API",
-            "confidence": "moderate" if item_mode == "normal" and risk != "elevated" else "low",
+            "source": "OSRS Wiki Prices API v2",
+            "confidence": confidence,
+            "confidence_score": confidence_score,
+            "confidence_deductions": deductions,
+            "market_direction": "unknown" if change is None else "falling" if change < -1 else "rising" if change > 1 else "flat",
+            "five_vs_hour_mid_change_pct": round(change, 2) if change is not None else None,
+            "latest_instant_buy": high,
+            "latest_instant_sell": low,
+            "five_avg_instant_buy": fh,
+            "five_avg_instant_sell": fl,
+            "hour_avg_instant_buy": hh,
+            "hour_avg_instant_sell": hl,
+            "latest_window_deviation_pct": round(deviation * 100, 2),
             "modeled_cycle_minutes": cycle_minutes,
             "hour_high_volume": hourly[0] if hourly else None,
             "hour_low_volume": hourly[1] if hourly else None,
