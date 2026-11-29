@@ -23,10 +23,16 @@ jobs:
         run: |
           mkdir -p data
 
+          if curl --fail --silent --show-error --max-time 12 \
+              'https://osrs-market-v2.tony-grist86.workers.dev/snapshot' -o "$RUNNER_TEMP/osrs-snapshot.json" &&
+              python cloudflare/import_snapshot.py "$RUNNER_TEMP/osrs-snapshot.json"; then
+            exit 0
+          fi
+          echo "::warning::Cloudflare snapshot unavailable or stale. Refreshing the GitHub backup from Wiki v2."
           BASE="https://prices.runescape.wiki/api/v2/osrs"
 
           for route in latest 5m 1h mapping; do
-            curl --fail --silent --show-error --retry 3 \
+            curl --fail --silent --show-error --retry 2 --max-time 12 \
               -A "OSRS Personal Market Analysis GitHub Feed" \
               "$BASE/$route" \
               -o "data/$route.json"

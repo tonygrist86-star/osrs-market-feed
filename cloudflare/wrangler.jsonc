@@ -1,0 +1,14 @@
+{
+  "name": "osrs-market-v2",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-26",
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["* * * * *"] },
+  "durable_objects": {
+    "bindings": [{ "name": "MARKET", "class_name": "MarketSnapshot" }]
+  },
+  "migrations": [{ "tag": "market-snapshot-v1", "new_sqlite_classes": ["MarketSnapshot"] }]
+}

@@ -352,6 +352,7 @@ def scan():
 
     health = {
         "scanned_at": stamp,
+        "market_transport": latest.get("transport", "direct_wiki_backup"),
         "validation": mode,
         "mapped_items_screened": len(seen),
         "items_evaluated": evaluated,
