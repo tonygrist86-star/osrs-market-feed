@@ -1,0 +1,8 @@
+{
+  "name": "osrs-read-only-mcp",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0"
+  }
+}

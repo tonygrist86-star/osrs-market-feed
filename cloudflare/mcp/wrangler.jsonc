@@ -1,0 +1,10 @@
+{
+  "name": "osrs-private-mcp",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-26",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "5db189b707c541d7b9ed37195bd52b32" }],
+  "services": [{ "binding": "MARKET", "service": "osrs-market-v2" }]
+}
