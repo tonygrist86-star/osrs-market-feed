@@ -109,7 +109,8 @@ async function mcp(request, env, ctx) {
   }
 }
 
-const htmlHeaders = { ...noCache, "Content-Type": "text/html; charset=utf-8", "Referrer-Policy": "no-referrer",
+// The same-origin form POST needs its Origin header. Cross-origin redirects still omit the referrer.
+const htmlHeaders = { ...noCache, "Content-Type": "text/html; charset=utf-8", "Referrer-Policy": "same-origin",
   "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Content-Type-Options": "nosniff" };
 
