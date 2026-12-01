@@ -1,3 +1,9 @@
+import taxRegistry from "./ge-tax.json" with { type: "json" };
+export const isTaxExempt = id => Object.hasOwn(taxRegistry.items, id);
+export function geTax(id, sell) {
+  if (!Number.isSafeInteger(sell) || sell < 0) throw new RangeError("Invalid sale price");
+  return isTaxExempt(id) ? 0 : Math.min(taxRegistry.cap_gp, Math.floor(sell / 50));
+}
 const ALLOCATION = { bulk: 4, weapon: 2, armour: 1, flex: 1 };
 const weapon = /\b(?:sword|greatsword|longsword|scimitar|rapier|axe|mace|maul|halberd|spear|lance|bow|crossbow|staff|staves|wand|scythe|whip|dagger|fang|claws|voidwaker|blowpipe|chainmace|sceptre|scepter|hasta)\b/i;
 const armour = /\b(?:helm|helmet|mask|platebody|platelegs|plateskirt|chestplate|tassets|greaves|cuirass|armour|robe|robes|boots|gloves|gauntlets|shield|buckler|defender|chainbody|chaps|coif)\b/i;
@@ -67,7 +73,7 @@ export function rankMarket({ latest, five, official, rolling, mapping, fetchedAt
         Math.abs(fh - hh) / hh > 0.1 || Math.abs(fl - hl) / hl > 0.1)) continue;
     const buy = Math.ceil(Math.max(low, fl, hasHour ? hl : 0));
     const sell = Math.floor(Math.min(high, fh, hasHour ? hh : Infinity));
-    const tax = Math.min(5_000_000, Math.floor(sell / 50));
+    const tax = geTax(id, sell);
     const net = sell - buy - tax;
     if (net <= 0) continue;
     const quantity = Math.min(limit, Math.floor((equipment ? 35_000_000 : 3_000_000) / buy),
@@ -90,7 +96,7 @@ export function rankMarket({ latest, five, official, rolling, mapping, fetchedAt
     const change = hasHour ? 100 * ((fh + fl) / (hh + hl) - 1) : null;
     list.push({
       id, item: name, market_class: kind, validation: hasHour ? "normal" : "provisional",
-      buy, sell, tax_per_item: tax, net_per_item: net, roi_percent: round(roi, 3), buy_limit: limit,
+      buy, sell, tax_per_item: tax, tax_exempt: isTaxExempt(id), tax_rate_percent: isTaxExempt(id) ? 0 : taxRegistry.rate_percent, tax_total: tax * quantity, capital_efficiency_per_hour_percent: round(gpHour / (quantity * buy) * 100, 3), net_per_item: net, roi_percent: round(roi, 3), buy_limit: limit,
       five_min_high_volume: hv, five_min_low_volume: lv,
       high_trade_age_seconds: now - highTime, low_trade_age_seconds: now - lowTime,
       high_observed_at_unix: highTime, low_observed_at_unix: lowTime, volume_window_start_unix: five.timestamp,
