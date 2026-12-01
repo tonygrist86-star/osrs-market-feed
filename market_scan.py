@@ -53,9 +53,13 @@ def fresh(age, maximum):
 def positive(value):
     return isinstance(value, (int, float)) and value > 0
 
-def tax(price):
-    """Standard per-unit GE tax; exemptions are modeled conservatively."""
-    return min(5000000, price * 2 // 100)
+TAX_REGISTRY = json.loads((Path(__file__).resolve().parent / "cloudflare" / "ge-tax.json").read_text())
+
+def is_tax_exempt(item_id):
+    return str(item_id) in TAX_REGISTRY["items"]
+
+def tax(item_id, price):
+    return 0 if is_tax_exempt(item_id) else min(TAX_REGISTRY["cap_gp"], price * TAX_REGISTRY["rate_percent"] // 100)
 
 def cycle_model(quantity, net, limit, high_volume, low_volume, hourly):
     # Model each leg separately at 5% of observed market volume.
@@ -240,7 +244,7 @@ def scan():
             rejected["no_spread"] += 1
             continue
 
-        fee = tax(sell)
+        fee = tax(item_id, sell)
         net = sell - buy - fee
 
         if net <= 0:
@@ -318,6 +322,10 @@ def scan():
             "buy": buy,
             "sell": sell,
             "tax_per_item": fee,
+            "tax_exempt": is_tax_exempt(item_id),
+            "tax_rate_percent": 0 if is_tax_exempt(item_id) else TAX_REGISTRY["rate_percent"],
+            "tax_total": fee * qty,
+            "capital_efficiency_per_hour_percent": round(gp_hour / (qty * buy) * 100, 3),
             "net_per_item": net,
             "roi_percent": round(roi, 3),
             "buy_limit": limit,
