@@ -2,7 +2,7 @@ import taxRegistry from "./ge-tax.json" with { type: "json" };
 export const isTaxExempt = id => Object.hasOwn(taxRegistry.items, id);
 export function geTax(id, sell) {
   if (!Number.isSafeInteger(sell) || sell < 0) throw new RangeError("Invalid sale price");
-  return isTaxExempt(id) ? 0 : Math.min(taxRegistry.cap_gp, Math.floor(sell / 50));
+  return isTaxExempt(id) ? 0 : Math.min(taxRegistry.cap_gp, Math.floor(sell * taxRegistry.rate_percent / 100));
 }
 const ALLOCATION = { bulk: 4, weapon: 2, armour: 1, flex: 1 };
 const weapon = /\b(?:sword|greatsword|longsword|scimitar|rapier|axe|mace|maul|halberd|spear|lance|bow|crossbow|staff|staves|wand|scythe|whip|dagger|fang|claws|voidwaker|blowpipe|chainmace|sceptre|scepter|hasta)\b/i;
