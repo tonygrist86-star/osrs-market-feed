@@ -7,6 +7,16 @@ const positive = n => Number.isFinite(n) && n > 0;
 const fresh = (age, limit) => Number.isFinite(age) && age >= 0 && age <= limit;
 const round = (n, digits) => Number(n.toFixed(digits));
 
+function describe(values) {
+  if (values.length < 6) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const quantile = fraction => sorted[Math.floor((sorted.length - 1) * fraction)];
+  const average = values.reduce((sum, n) => sum + n, 0) / values.length;
+  return { p10: quantile(0.1), p50: quantile(0.5), p90: quantile(0.9), samples: values.length,
+    volatility_pct: average > 0 ? 100 * Math.sqrt(values.reduce((sum, n) => sum + (n - average) ** 2, 0)
+      / values.length) / average : null };
+}
+
 export function rollingHour(windows, now) {
   const unique = new Map(windows.filter(w => Number.isInteger(w.timestamp) &&
     w.timestamp % 300 === 0 && w.timestamp + 300 <= now).map(w => [w.timestamp, w]));
@@ -14,6 +24,7 @@ export function rollingHour(windows, now) {
   if (starts.length !== 12 || starts.some((stamp, i) => stamp !== starts[0] + 300 * i)
       || !fresh(now - starts[11] - 300, 600)) return null;
   const totals = {};
+  const matched = {};
   for (const start of starts) for (const [id, row] of Object.entries(unique.get(start).data)) {
     const sum = totals[id] ??= [0, 0, 0, 0];
     if (positive(row.avgHighPrice) && positive(row.highPriceVolume)) {
@@ -24,11 +35,20 @@ export function rollingHour(windows, now) {
       sum[2] += row.avgLowPrice * row.lowPriceVolume;
       sum[3] += row.lowPriceVolume;
     }
+    if (positive(row.avgHighPrice) && positive(row.highPriceVolume) &&
+        positive(row.avgLowPrice) && positive(row.lowPriceVolume) && row.avgHighPrice > row.avgLowPrice) {
+      (matched[id] ??= []).push([row.avgLowPrice, row.avgHighPrice]);
+    }
   }
   return { timestamp: starts[0], window_count: 12, data: Object.fromEntries(Object.entries(totals).map(
     ([id, [highCost, highVolume, lowCost, lowVolume]]) => [id, {
       avgHighPrice: highVolume ? highCost / highVolume : null, highPriceVolume: highVolume,
       avgLowPrice: lowVolume ? lowCost / lowVolume : null, lowPriceVolume: lowVolume,
+      history: matched[id]?.length >= 6 ? {
+        entry: describe(matched[id].map(pair => pair[0])),
+        exit: describe(matched[id].map(pair => pair[1])),
+        quoted_spread: describe(matched[id].map(([low, high]) => high - low)),
+      } : null,
     }],
   )) };
 }
@@ -107,10 +127,26 @@ export function rankMarket({ latest, five, official, rolling, mapping, fetchedAt
     });
   }
   list.sort((a, b) => b.score - a.score || b.estimated_profit - a.estimated_profit);
+  const shadow = list.flatMap(row => {
+    const history = rollingFresh ? rolling.data[row.id]?.history : null;
+    const maximumAge = row.market_class === "bulk" ? 120 : 300;
+    if (!history || !["flat", "rising"].includes(row.market_direction) ||
+        Math.max(row.high_trade_age_seconds, row.low_trade_age_seconds) > maximumAge) return [];
+    const uncertainty = Math.max(history.entry.volatility_pct, history.exit.volatility_pct,
+      history.quoted_spread.volatility_pct);
+    const activeScore = row.score * row.confidence_score / 100 / (1 + uncertainty / 100);
+    return [{ ...row, history, estimated_fill_probability: null, shadow_active_score: round(activeScore, 2),
+      shadow_overnight_score: row.buy <= history.entry.p50
+        ? round(activeScore * (row.buy <= history.entry.p10 ? 1 : 0.75), 2) : null }];
+  });
+  const byScore = (rows, field) => rows.filter(row => row[field] !== null)
+    .sort((a, b) => b[field] - a[field]).slice(0, 15);
   return { scanned_at: new Date(now * 1000).toISOString(), hourly_source: hourlySource,
     validation: !ready ? "rejected" : hour ? "normal" : "provisional",
     mapped_items_screened: seen.size, total_candidates: list.length, budget_ceiling: 100_000_000,
     allocation: ALLOCATION, equipment_classes: classes, opportunities: list.slice(0, 50),
+    shadow_v4: { active: byScore(shadow, "shadow_active_score"), overnight: byScore(shadow, "shadow_overnight_score"),
+      execution_validated: false },
     rankings: { equipment: list.filter(row => row.market_class !== "bulk").slice(0, 50),
       bulk_consumables: list.filter(row => row.market_class === "bulk").slice(0, 50) } };
 }
