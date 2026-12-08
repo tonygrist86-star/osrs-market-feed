@@ -1,23 +1,17 @@
 {
-  "scanned_at": "2026-12-08T09:35:39.044819+00:00",
+  "scanned_at": "2026-12-08T09:40:39.042838+00:00",
   "market_transport": "cloudflare_snapshot",
   "validation": "normal",
   "mapped_items_screened": 4682,
-  "items_evaluated": 28,
-  "qualified_opportunities": 9,
+  "items_evaluated": 0,
+  "qualified_opportunities": 0,
   "download_age_seconds": 6,
-  "five_min_timestamp": 1796722200,
+  "five_min_timestamp": 1796722500,
   "five_min_completed_age_seconds": 39,
-  "hour_timestamp": 1796718900,
+  "hour_timestamp": 1796719200,
   "hour_completed_age_seconds": 39,
   "rejections": {
-    "stale_trades": 4355,
-    "thin_two_sided_volume": 10,
-    "missing_latest": 152,
-    "missing_two_sided_volume": 137,
-    "no_net_profit": 13,
-    "no_spread": 4,
-    "hourly_inconsistent": 1,
-    "hourly_price_instability": 1
+    "stale_trades": 4530,
+    "missing_latest": 152
   }
 }
