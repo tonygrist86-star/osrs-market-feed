@@ -1,0 +1,21 @@
+name: GE tax tests
+on:
+  push:
+    branches: ['v3/ge-tax-exemptions']
+  pull_request:
+    paths: ['cloudflare/**', 'market_scan.py', 'test_ge_tax.py', '.github/workflows/ge-tax-tests.yml']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node cloudflare/ge-tax.test.mjs
+      - run: python -m unittest test_ge_tax
