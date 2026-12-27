@@ -2,11 +2,11 @@ name: OSRS Market Update
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
       refresh:
-        description: 'Refresh backup now (leave unchecked for legacy automated dispatches)'
+        description: 'Refresh backup now (unchecked uses the automatic cadence)'
         type: boolean
         default: false
 
@@ -19,8 +19,21 @@ concurrency:
 
 jobs:
   update-market:
-    # Keep the live Cloudflare feed independent; legacy five-minute dispatches do not start a runner.
-    if: github.event_name == 'schedule' || inputs.refresh == true
+    # The existing five-minute dispatcher is verified working. Admit eight of every
+    # 100 dispatches (12–13 intervals apart); all others skip before a runner starts.
+    # Keep a separate six-hour cron as a safety net if the dispatcher stops.
+    if: >-
+      github.event_name == 'schedule' || inputs.refresh == true ||
+      (github.event_name == 'workflow_dispatch' && (
+        endsWith(format('{0}', github.run_number), '01') ||
+        endsWith(format('{0}', github.run_number), '14') ||
+        endsWith(format('{0}', github.run_number), '26') ||
+        endsWith(format('{0}', github.run_number), '39') ||
+        endsWith(format('{0}', github.run_number), '51') ||
+        endsWith(format('{0}', github.run_number), '64') ||
+        endsWith(format('{0}', github.run_number), '76') ||
+        endsWith(format('{0}', github.run_number), '89')
+      ))
     runs-on: ubuntu-latest
     timeout-minutes: 4
 
@@ -30,7 +43,28 @@ jobs:
         with:
           ref: refs/heads/main
 
+      - name: Check backup age
+        id: backup_age
+        env:
+          FORCE_REFRESH: ${{ inputs.refresh == true }}
+        run: |
+          python - <<'PY'
+          import datetime, os
+          from pathlib import Path
+          fresh = False
+          try:
+              stamp = datetime.datetime.fromisoformat(Path('data/updated.txt').read_text().strip().replace('Z', '+00:00'))
+              age = (datetime.datetime.now(datetime.timezone.utc) - stamp).total_seconds()
+              fresh = 0 <= age < 50 * 60
+          except (OSError, ValueError, TypeError):
+              pass
+          refresh = os.environ.get('FORCE_REFRESH') != 'true' and fresh
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('skip=' + str(refresh).lower(), file=out)
+          PY
+
       - name: Download market data
+        if: steps.backup_age.outputs.skip != 'true'
         run: |
           mkdir -p data
 
@@ -53,10 +87,12 @@ jobs:
 
           date -u +"%Y-%m-%dT%H:%M:%SZ" > data/updated.txt
       - name: Run full market scanner
+        if: steps.backup_age.outputs.skip != 'true'
         run: python market_scan.py
 
 
       - name: Save market data
+        if: steps.backup_age.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
